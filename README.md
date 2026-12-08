@@ -4,7 +4,7 @@ A scrolling data story about the balance between trees, bushes and grass in ever
 
 Live: https://mathijsvdh.github.io/how-green-is-my-postcode/
 
-Stack: Vite + vanilla JS, D3 (projection, scales, zoom) and the Canvas 2D API. No map library.
+Stack: Vite + vanilla JS, D3 (projection, scales, zoom) and WebGL2, with a Canvas 2D fallback. No map library.
 
 ## Run
 
@@ -35,7 +35,7 @@ At street level, each point on a fixed grid becomes a tree, a bush, a tuft of gr
 
 ### Smoothness
 
-Which postcode sits under each point is worked out once at load, from a raster of the whole country. The halftone is drawn into cached tiles per zoom level, so a frame mostly pastes tiles that already exist. Tiles for the story steps are drawn ahead of time in idle moments. Steps in the story blend into each other in both directions.
+Which postcode sits under each point is worked out once at load, from a raster of the whole country. That raster and the numbers per postcode go to the GPU, and every frame is drawn from scratch there: the paper, the grey country, the borders, the halftone and the plants. A frame takes a few milliseconds, so nothing has to be prepared or cached and nothing pops in late while you zoom. Steps in the story blend into each other in both directions. Browsers without WebGL2 get the older canvas version, which draws the halftone into cached tiles.
 
 ### Seed packet
 

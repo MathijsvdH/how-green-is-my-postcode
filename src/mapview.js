@@ -1,5 +1,6 @@
 import * as d3 from 'd3';
 import { INKS, P05, P98, SHARED_MAX, features, all } from './data.js';
+import { createMapGL } from './mapgl.js';
 
 // Shared geometry: project once into a fixed "base" space, keep a Path2D per postcode.
 const BASE = [1000, 1200];
@@ -64,6 +65,31 @@ const RASTER = (() => {
   return { ids, w, h, x0, y0, R };
 })();
 
+// With WebGL2 the GPU draws the whole map (paper, key plate, borders, halftone, plants) every frame.
+// Without it, the canvas fallback below draws shapes as paths and the halftone from cached tiles.
+let RINGS;
+function mapGL(canvas) {
+  if (!RINGS) {
+    RINGS = [];
+    let ring = null;
+    const rec = {
+      moveTo(x, y) { ring = [x, y]; RINGS.push(ring); },
+      lineTo(x, y) { ring.push(x, y); },
+      closePath() {}, arc() {}, rect() {},
+    };
+    const g = d3.geoPath(projection, rec);
+    for (const f of features) g(f);
+    RINGS = RINGS.filter((r) => r.length >= 6);
+  }
+  try {
+    return createMapGL(canvas, { raster: RASTER, rings: RINGS, all, inks: INKS, P05, P98, SHARED_MAX });
+  } catch (e) {
+    console.warn('WebGL map failed, using the canvas fallback.', e);
+    return null;
+  }
+}
+const KEY = [0xe6 / 255, 0xe0 / 255, 0xd1 / 255]; // the light grey of the key plate
+
 function idxAtWorld(wx, wy) {
   const { ids, w, h, x0, y0, R } = RASTER;
   const x = Math.floor((wx - x0) * R), y = Math.floor((wy - y0) * R);
@@ -117,15 +143,19 @@ export class MapView {
     this.opts = { mode, scale: 'shared', inks: { t: true, b: true, g: true }, focus: null };
     // Everything the picture depends on, as numbers that can be animated.
     const look = this.lookOf(this.opts);
-    this.state = { w: { t: 1, b: 1, g: 1 }, plant: mode === 'plant' ? 1 : 0, auto: mode === 'auto' ? 1 : 0, fA: null, fB: null, fm: 1, lookA: look, lookB: look, lm: 1 };
+    this.state = { w: { t: 1, b: 1, g: 1 }, own: 0, plant: mode === 'plant' ? 1 : 0, auto: mode === 'auto' ? 1 : 0, fA: null, fB: null, fm: 1, lookA: look, lookB: look, lm: 1 };
     this.onHover = onHover;
     this.onClick = onClick;
     this.canvas = document.createElement('canvas');
+    this.gl = mapGL(this.canvas);
+    if (!this.gl) {
+      this.canvas = document.createElement('canvas'); // a canvas that tried WebGL can't switch to 2D
+      this.ctx = this.canvas.getContext('2d');
+    }
     this.overlay = document.createElement('canvas');
     this.canvas.className = 'ink-layer';
     this.overlay.className = 'ink-overlay';
     el.append(this.canvas, this.overlay);
-    this.ctx = this.canvas.getContext('2d');
     this.octx = this.overlay.getContext('2d');
     this.t = d3.zoomIdentity;
     this.hoverIdx = -1;
@@ -291,7 +321,7 @@ export class MapView {
   // Everything a move to `opts` + `bounds` will need: the whole country at the first level, and the
   // levels a flight there passes through.
   prewarm(opts, bounds) {
-    if (!this.W) return;
+    if (!this.W || this.gl) return; // the GPU needs no preparation
     const look = this.lookOf(opts);
     const target = this.fitTransform(bounds || NL_BOUNDS, bounds ? 0.1 : 0.06);
     const zt = Math.max(0, Math.log2(target.k / this.fitK));
@@ -345,9 +375,10 @@ export class MapView {
     const s0 = this.state;
     const from = s0.fm >= 0.5 ? s0.fB : s0.fA;
     const to = o.focus ?? null;
-    const S = { w: { ...s0.w }, plant: s0.plant, auto: s0.auto };
+    const S = { w: { ...s0.w }, own: s0.own, plant: s0.plant, auto: s0.auto };
     const T = {
       w: { t: o.inks.t ? 1 : 0, b: o.inks.b ? 1 : 0, g: o.inks.g ? 1 : 0 },
+      own: o.scale === 'own' ? 1 : 0,
       plant: o.mode === 'plant' ? 1 : 0,
       auto: o.mode === 'auto' ? 1 : 0,
     };
@@ -356,11 +387,11 @@ export class MapView {
     const sameLook = this.lookKey(lookFrom) === this.lookKey(lookTo);
     const st = (this.state = { ...S, w: { ...S.w }, fA: from, fB: to, fm: from === to ? 1 : 0, lookA: lookFrom, lookB: lookTo, lm: sameLook ? 1 : 0 });
     const fm0 = st.fm, lm0 = st.lm;
-    if (!sameLook) this.prewarm(o, bounds === undefined ? null : bounds);
+    if (!sameLook && !this.gl) this.prewarm(o, bounds === undefined ? null : bounds);
     const tTo = bounds === undefined ? null : this.fitTransform(bounds || NL_BOUNDS, bounds ? 0.1 : 0.06);
 
     const finish = (keepT) => {
-      Object.assign(st, { plant: T.plant, auto: T.auto, fm: 1, lm: 1 });
+      Object.assign(st, { own: T.own, plant: T.plant, auto: T.auto, fm: 1, lm: 1 });
       st.w = { ...T.w };
       if (tTo && !keepT) this.applyT(tTo);
       this.render();
@@ -393,6 +424,7 @@ export class MapView {
       const r = d3.easeCubicInOut(clamp01(el / restEnd));
       for (const key of ['t', 'b', 'g']) st.w[key] = lerp(S.w[key], T.w[key], r);
       st.lm = lerp(lm0, 1, r);
+      st.own = lerp(S.own, T.own, r);
       st.auto = lerp(S.auto, T.auto, r);
       st.fm = lerp(fm0, 1, r);
       const p = clamp01((el - plantStart) / (plantEnd - plantStart));
@@ -436,6 +468,26 @@ export class MapView {
     const plant = lerp(st.plant, smooth(AUTO_PLANT[0], AUTO_PLANT[1], z), st.auto);
     const box = this.viewBox();
 
+    if (this.gl) {
+      if (!this.paperRGB) {
+        const c = d3.rgb(this.paper);
+        this.paperRGB = [c.r / 255, c.g / 255, c.b / 255];
+      }
+      const fade = 1 - plant;
+      this.gl.draw({
+        dpr, t, z,
+        paper: this.paperRGB, key: KEY,
+        borders: smooth(1.2, 1.9, z), // postcode borders fade in once you zoom in a bit
+        borderW: Math.min(1.2 * t.k, 1.8),
+        cell0: CELL / this.fitK,
+        weights: plant < 0.999 ? [st.w.t * fade, st.w.b * fade, st.w.g * fade] : [0, 0, 0],
+        own: st.own, fA: st.fA, fB: st.fB, fm: st.fm, out: OUT,
+        plants: plant > 0.001 ? this.plantList(box, z, plant) : null,
+      });
+      this.drawOverlay();
+      return;
+    }
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -466,13 +518,13 @@ export class MapView {
 
     ctx.globalCompositeOperation = 'multiply';
     if (plant < 0.999) this.drawHalftone(box, z, 1 - plant);
-    if (plant > 0.001) this.drawPlants(box, z, plant);
+    if (plant > 0.001) this.drawPlants(this.plantList(box, z, plant));
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     this.drawOverlay();
   }
 
-  // Halftone screens anchored to the map, so zooming feels like moving a loupe over a print.
+  // Fallback without WebGL2. Halftone screens anchored to the map, so zooming feels like moving a loupe over a print.
   // Dots grow with the zoom; when they get twice as big, a finer screen fades in over them.
   // A change of inks, scale or focus cross-fades between two cached looks.
   drawHalftone(box, z, fade) {
@@ -523,18 +575,23 @@ export class MapView {
   // Each point of a grid becomes a tree, bush, tuft of grass or nothing, with the postcode's shares as odds.
   // `grow` (0..1) lets them sprout: grass first, then bushes, then trees. Zooming a level deeper, the
   // old plants shrink away while a denser set grows in.
-  drawPlants(box, z, grow) {
-    const { ctx, dpr, t, state: st } = this;
+  // Where the plants go: a jittered grid, one plant per point, its kind picked by the postcode's shares.
+  // Returns { data, n } with 8 numbers per plant: x, y (css px), size, line width, kind, lean, alpha, 0.
+  plantList(box, z, grow) {
+    const { t, state: st } = this;
     const zp = z + 0.5, L = Math.floor(zp), f = zp - L;
     const next = smooth(0.55, 1, f);
     const levels = [[L, grow * (1 - next)], [L + 1, grow * next]].filter(([, g]) => g > 0.001);
     const fa = this.focusAlphas();
+    const inkW = [st.w.t, st.w.b, st.w.g];
     const [bx0, by0, bx1, by1] = box;
-    if (bx0 >= bx1 || by0 >= by1) return;
+    let out = this.plantBuf || (this.plantBuf = new Float32Array(8 * 4096));
+    let n = 0;
+    if (bx0 >= bx1 || by0 >= by1) return { data: out, n };
     for (const [lv, g] of levels) {
       const sMap = 15 / (this.fitK * 2 ** lv);
       const s = sMap * t.k; // spacing in screen px
-      const B = [0, 1, 2, 3].map(() => ({ tc: new Path2D(), ts: new Path2D(), b: new Path2D(), g: new Path2D() }));
+      const lw = Math.max(1, s / 11);
       for (let i = Math.floor(bx0 / sMap) - 1; i <= Math.ceil(bx1 / sMap) + 1; i++) {
         for (let j = Math.floor(by0 / sMap) - 1; j <= Math.ceil(by1 / sMap) + 1; j++) {
           const [h1, h2, h3] = hash(i, j, lv);
@@ -546,53 +603,74 @@ export class MapView {
           const pt = p.t / 100 / sum, pb = p.b / 100 / sum, pg = p.g / 100 / sum;
           const kind = h3 < pt ? 0 : h3 < pt + pb ? 1 : h3 < pt + pb + pg ? 2 : -1;
           if (kind < 0) continue;
+          const alpha = 0.9 * fa[this.bucket(idx)] * inkW[kind];
+          if (alpha < 0.003) continue;
           let e = 1;
           if (g < 1) {
             const u = (g - GROW_DELAY[kind] - h2 * 0.3) / 0.4;
             if (u <= 0) continue;
             if (u < 1) e = Math.max(0.01, growEase(u));
           }
-          const x = wx * t.k + t.x, py = wy * t.k + t.y;
           const sz0 = s * (0.85 + h1 * 0.3), sz = sz0 * e;
-          const y = py + sz0 * 0.42 * (1 - e); // scale up from the base of the plant
-          const T = B[this.bucket(idx)];
-          if (kind === 0) {
-            const r = sz * 0.36;
-            T.ts.moveTo(x, y + sz * 0.42); T.ts.lineTo(x, y);
-            T.tc.moveTo(x + r, y - r * 0.6); T.tc.arc(x, y - r * 0.6, r, 0, Math.PI * 2);
-            const r2 = r * 0.62;
-            T.tc.moveTo(x + r * 0.55 + r2, y - r * 1.25); T.tc.arc(x + r * 0.55, y - r * 1.25, r2, 0, Math.PI * 2);
-          } else if (kind === 1) {
-            const r = sz * 0.17;
-            for (const [dx, dy] of [[-1, 0.2], [1, 0.2], [0, -0.6]]) {
-              T.b.moveTo(x + dx * r + r, y + dy * r); T.b.arc(x + dx * r, y + dy * r, r * 1.15, 0, Math.PI * 2);
-            }
-          } else {
-            const l = sz * 0.42;
-            for (const a of [-0.45, -0.1, 0.25, 0.55]) {
-              T.g.moveTo(x + a * l * 0.5, y + l * 0.35);
-              T.g.quadraticCurveTo(x + a * l * 0.6, y - l * 0.1, x + a * l * 1.05 + (h2 - 0.5) * 2, y - l * 0.6);
-            }
+          if (n * 8 + 8 > out.length) {
+            const bigger = new Float32Array(out.length * 2);
+            bigger.set(out);
+            out = this.plantBuf = bigger;
           }
+          const o = n++ * 8;
+          out[o] = wx * t.k + t.x;
+          out[o + 1] = wy * t.k + t.y + sz0 * 0.42 * (1 - e); // grow up from the base of the plant
+          out[o + 2] = sz;
+          out[o + 3] = lw;
+          out[o + 4] = kind;
+          out[o + 5] = h2;
+          out[o + 6] = alpha;
+          out[o + 7] = 0;
         }
       }
-      const lw = Math.max(1, s / 11);
-      ctx.lineCap = 'round';
-      for (let b = 0; b < 4; b++) {
-        const al = 0.9 * fa[b];
-        if (al < 0.003) continue;
-        const Z = B[b];
-        ctx.setTransform(dpr, 0, 0, dpr, -0.8 * dpr, 0.9 * dpr);
-        ctx.globalAlpha = al * st.w.g;
-        ctx.strokeStyle = INKS[2].ink; ctx.lineWidth = lw * 1.1; ctx.stroke(Z.g);
-        ctx.setTransform(dpr, 0, 0, dpr, 1.1 * dpr, -0.7 * dpr);
-        ctx.globalAlpha = al * st.w.b;
-        ctx.fillStyle = INKS[1].ink; ctx.fill(Z.b);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.globalAlpha = al * st.w.t;
-        ctx.fillStyle = INKS[0].ink; ctx.fill(Z.tc);
-        ctx.strokeStyle = INKS[0].ink; ctx.lineWidth = lw * 1.2; ctx.stroke(Z.ts);
+    }
+    return { data: out, n };
+  }
+
+  // Canvas fallback for the plants.
+  drawPlants({ data, n }) {
+    const { ctx, dpr } = this;
+    const groups = new Map(); // kind|alpha -> paths
+    for (let q = 0; q < n; q++) {
+      const o = q * 8;
+      const x = data[o], y = data[o + 1], sz = data[o + 2], lw = data[o + 3], kind = data[o + 4], h2 = data[o + 5];
+      const key = `${kind}|${data[o + 6].toFixed(3)}`;
+      let G = groups.get(key);
+      if (!G) groups.set(key, (G = { kind, alpha: data[o + 6], lw, fill: new Path2D(), stroke: new Path2D() }));
+      if (kind === 0) {
+        const r = sz * 0.36;
+        G.stroke.moveTo(x, y + sz * 0.42); G.stroke.lineTo(x, y);
+        G.fill.moveTo(x + r, y - r * 0.6); G.fill.arc(x, y - r * 0.6, r, 0, Math.PI * 2);
+        const r2 = r * 0.62;
+        G.fill.moveTo(x + r * 0.55 + r2, y - r * 1.25); G.fill.arc(x + r * 0.55, y - r * 1.25, r2, 0, Math.PI * 2);
+      } else if (kind === 1) {
+        const r = sz * 0.17;
+        for (const [dx, dy] of [[-1, 0.2], [1, 0.2], [0, -0.6]]) {
+          G.fill.moveTo(x + dx * r + r * 1.15, y + dy * r); G.fill.arc(x + dx * r, y + dy * r, r * 1.15, 0, Math.PI * 2);
+        }
+      } else {
+        const l = sz * 0.42;
+        for (const a of [-0.45, -0.1, 0.25, 0.55]) {
+          G.stroke.moveTo(x + a * l * 0.5, y + l * 0.35);
+          G.stroke.quadraticCurveTo(x + a * l * 0.6, y - l * 0.1, x + a * l * 1.05 + (h2 - 0.5) * 2, y - l * 0.6);
+        }
       }
+    }
+    const OFF = [[0, 0], [1.1, -0.7], [-0.8, 0.9]]; // the plant inks are slightly off register too
+    ctx.lineCap = 'round';
+    for (const G of groups.values()) {
+      const ink = INKS[G.kind].ink;
+      ctx.setTransform(dpr, 0, 0, dpr, OFF[G.kind][0] * dpr, OFF[G.kind][1] * dpr);
+      ctx.globalAlpha = G.alpha;
+      ctx.fillStyle = ink; ctx.strokeStyle = ink;
+      ctx.lineWidth = G.lw * (G.kind === 0 ? 1.2 : 1.1);
+      ctx.fill(G.fill);
+      ctx.stroke(G.stroke);
     }
     ctx.globalAlpha = 1;
   }

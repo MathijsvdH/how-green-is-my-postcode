@@ -43,7 +43,7 @@ import { packet } from './packet.js';
   steps.forEach((s) => io.observe(s));
   steps[0].classList.add('active');
   goStep('hero');
-  // draw the halftone for every step ahead of time, so scrolling between steps never waits for it
+  // without WebGL2, draw the halftone tiles for every step ahead of time (with it, this does nothing)
   for (const s of Object.values(STEPS)) story.prewarm(s, s.bounds);
 
   // printed city bars

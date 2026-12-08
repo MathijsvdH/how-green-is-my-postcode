@@ -31,7 +31,11 @@ There are two. "Same scale" draws all inks on 0 to 70% of surface, which makes i
 
 ### Planted map
 
-At street level, each point on a fixed grid becomes a tree, a bush, a tuft of grass or nothing, with probabilities equal to the postcode's shares. Bare paper is the part that has no green. The grid is hashed, so the plants stay put while you pan. When the planted view first appears, the plants grow in: grass first, then bushes, then trees.
+At street level, each point on a fixed grid becomes a tree, a bush, a tuft of grass or nothing, with probabilities equal to the postcode's shares. Bare paper is the part that has no green. The grid is hashed, so the plants stay put while you pan. When the planted view appears, the plants grow in: grass first, then bushes, then trees. In the explore map this happens on its own when you zoom in on a town, and they shrink back into ink when you zoom out.
+
+### Smoothness
+
+Which postcode sits under each point is worked out once at load, from a raster of the whole country. The halftone is drawn into cached tiles per zoom level, so a frame mostly pastes tiles that already exist. Tiles for the story steps are drawn ahead of time in idle moments. Steps in the story blend into each other in both directions.
 
 ### Seed packet
 

@@ -29,11 +29,8 @@ import { packet } from './packet.js';
     if (name === current) return;
     current = name;
     const s = STEPS[name];
-    const grow = s.mode === 'plant' && story.opts.mode !== 'plant';
-    story.opts = { ...story.opts, mode: s.mode, scale: s.scale, inks: s.inks, focus: s.focus };
     note.textContent = s.note;
-    story.flyTo(s.bounds, 1400, { grow });
-    if (!story.anim) story.render();
+    story.transitionTo({ mode: s.mode, scale: s.scale, inks: s.inks, focus: s.focus }, { bounds: s.bounds, duration: 1400 });
   }
   const steps = [...document.querySelectorAll('.step')];
   const io = new IntersectionObserver((entries) => {
@@ -46,6 +43,8 @@ import { packet } from './packet.js';
   steps.forEach((s) => io.observe(s));
   steps[0].classList.add('active');
   goStep('hero');
+  // draw the halftone for every step ahead of time, so scrolling between steps never waits for it
+  for (const s of Object.values(STEPS)) story.prewarm(s, s.bounds);
 
   // printed city bars
   const cityRows = [...cities, { city: 'NL', ...NL, total: NL.total }].sort((a, b) => b.total - a.total);
@@ -78,6 +77,7 @@ import { packet } from './packet.js';
   }
   const explore = new MapView(document.getElementById('exploreMap'), {
     interactive: true,
+    mode: 'auto', // zoom in far enough and the inks turn into plants
     onHover: (p, e, changed) => {
       tipFor(p, e);
       if (!changed) return;
@@ -95,7 +95,7 @@ import { packet } from './packet.js';
       const [[x0, y0], [x1, y1]] = boundsOf([p]);
       const m = Math.max(x1 - x0, y1 - y0, 6) * 2.2;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-      explore.flyTo([[cx - m, cy - m], [cx + m, cy + m]], 0);
+      explore.flyTo([[cx - m, cy - m], [cx + m, cy + m]], 1100);
     }
   }
 
@@ -104,16 +104,14 @@ import { packet } from './packet.js';
     const mode = b.dataset.v;
     if (mode === explore.opts.mode) return;
     modeSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    explore.opts.mode = mode;
-    if (mode !== 'plant') { explore.stopGrow(); explore.render(); return; }
     // Plants are only a few pixels at country scale: zoom to the pinned postcode's town first.
-    if (explore.t.k < explore.fitK * 4) {
+    if (mode === 'plant' && explore.t.k < explore.fitK * 6) {
       const town = all.filter((d) => d.city === pinned.city);
       const [[x0, y0], [x1, y1]] = boundsOf(town.length ? town : [pinned]);
       const m = Math.max(x1 - x0, y1 - y0, 30) / 2;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-      explore.flyTo([[cx - m, cy - m], [cx + m, cy + m]], 1200, { grow: true });
-    } else explore.growIn();
+      explore.transitionTo({ mode }, { bounds: [[cx - m, cy - m], [cx + m, cy + m]], duration: 1200 });
+    } else explore.transitionTo({ mode }, { duration: 900 });
   }));
 
   const EXAMPLES = [[1012, 'Amsterdam centre'], [5612, 'Eindhoven'], [3707, 'Zeist forest'], [8896, 'Terschelling']];

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Three inks of green</title>
+  <meta name="claude:search" content="A scrolling story about the balance between trees, bushes and grass in every 4-digit postcode of the Netherlands, printed like a risograph in three overlapping inks. Zoom in and the map turns into hand-drawn plants. Type a postcode to get a generated seed packet with a flower grown from its green mix. A data visualisation and choropleth map made with D3 and canvas." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <section class="story">
+    <div class="sticky">
+      <div class="map" id="storyMap"></div>
+      <div class="scale-note" id="storyNote">Same scale for all three inks · 0 to 70% of surface</div>
+    </div>
+
+    <div class="steps">
+      <article class="step hero" data-step="hero">
+        <div class="card">
+        <h1>How green is your postcode?</h1>
+        <p class="lead">This map prints every postcode in three inks: teal for trees, pink for bushes and yellow for grass. Where they overlap, the colours mix. Scroll down to read the map, and at the end you can look up your own postcode.</p>
+        <p class="scroll-cue">Scroll ↓</p>
+        </div>
+      </article>
+
+      <article class="step" data-step="inks">
+        <div class="card">
+        <h2>How to read the inks</h2>
+        <p>Each type of green gets its own ink, and the three are printed on top of each other. The more ink, the more green. A bare city centre is just paper.</p>
+        <figure class="venn">
+          <svg viewBox="0 0 220 150" aria-label="How the three inks mix when overprinted">
+            <g style="isolation:isolate">
+              <circle cx="80" cy="62" r="44" fill="#00838a" style="mix-blend-mode:multiply" opacity=".92"/>
+              <circle cx="140" cy="62" r="44" fill="#ff48b0" style="mix-blend-mode:multiply" opacity=".92"/>
+              <circle cx="110" cy="100" r="44" fill="#ffb511" style="mix-blend-mode:multiply" opacity=".92"/>
+            </g>
+          </svg>
+          <figcaption>
+            <span><i style="background:#00838a"></i>Trees</span>
+            <span><i style="background:#ff48b0"></i>Bushes</span>
+            <span><i style="background:#ffb511"></i>Grass</span>
+            <em>Trees + grass print olive green. All three print near-black.</em>
+          </figcaption>
+        </figure>
+        <p>Grass beats trees in <b>80%</b> of postcodes, which is why the polders and the north come out sunflower yellow. The teal shows up on the Utrechtse Heuvelrug, the Veluwe and across Brabant.</p>
+        <p class="small">Each ink is a halftone screen at its own angle. A bigger dot means a bigger share of the surface, on one scale from 0 to 70% for all three inks.</p>
+        </div>
+      </article>
+
+      <article class="step" data-step="bushes">
+        <div class="card">
+        <h2>The pink ink barely shows up</h2>
+        <p>Bushes are the smallest of the three in <b>4,039 of 4,045</b> postcodes. The national average is <b>8.7%</b> bushes, against 32.6% trees and 47.5% grass.</p>
+        <p>On this map the pink is printed alone and stretched to its own range, so you can see where bushes are <em>relatively</em> common: the coastal dunes of Goeree-Overflakkee and Callantsoog, and the Frisian lakes. Piaam in Friesland tops the list at 23%.</p>
+        </div>
+      </article>
+
+      <article class="step" data-step="cities">
+        <div class="card">
+        <h2>Cities print pale</h2>
+        <p>The 20 biggest cities average <b>76%</b> green cover, against <b>91%</b> for the rest of the country. Amsterdam's Burgwallen is the least green postcode in the dataset at 35%.</p>
+        <div class="citybars" id="cityBars"></div>
+        </div>
+      </article>
+
+      <article class="step" data-step="plant">
+        <div class="card">
+        <h2>Zoom in and the inks start growing</h2>
+        <p>Close up, every postcode is planted with trees, bushes and tufts of grass in the same proportions as the data. Wherever you see bare paper, that part of the postcode has no green.</p>
+        <p>This is Eindhoven. The centre (5611) and the Philips complex (5617) look bare next to the wooded Gijzenrooi in the south-east.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="find" id="find">
+    <div class="find-head">
+      <div>
+        <h2>Find your postcode</h2>
+        <p>Search for a postcode or click the map to print its seed packet: a flower grown from its own mix of trees, bushes and grass.</p>
+      </div>
+      <form class="search" id="search" autocomplete="off">
+        <label for="pcInput">Postcode</label>
+        <input id="pcInput" inputmode="numeric" maxlength="4" placeholder="e.g. 5612" />
+        <button type="submit">Print</button>
+        <p class="err" id="err" role="status"></p>
+      </form>
+    </div>
+    <div class="examples" id="examples"></div>
+    <div class="find-body">
+      <div class="explore">
+        <div class="seg" id="modeSeg"><button data-v="inks" class="on">Halftone</button><button data-v="plant">Planted</button></div>
+        <div class="map big" id="exploreMap"></div>
+        <p class="hint">Scroll or pinch to zoom, drag to pan. Planted works best once you're zoomed into a town.</p>
+      </div>
+      <div class="packet-wrap" id="packet"></div>
+    </div>
+  </section>
+
+  <footer class="notes">
+    <h2>How this was made</h2>
+    <p>Data: surface percentage of trees, bushes and grass per 4-digit postcode (Fontys data visualisation course set). The shares can add up to more than 100%, because grass under trees is counted twice. Postcode shapes: CBS / Kadaster (CC BY 4.0), taken from the <a href="https://github.com/MHaringa/spatialrisk">spatialrisk</a> R package. 25 newer postcodes in the dataset have no shape and are not drawn.</p>
+    <p>Halftone inks: three dot screens at 15°, 45° and 75°, drawn with multiply blending and a slight offset between passes, the way a risograph prints. "Same scale" sizes every dot on 0 to 70% of surface. "Per ink" stretches each ink between its own 5th and 98th percentile. Planted map: points on a fixed grid are each given a tree, bush, grass tuft or nothing, with probabilities equal to the postcode's shares. Balance: 1 − normalised Shannon evenness of the three shares. Built with Vite, D3 and the canvas API.</p>
+  </footer>
+
+  <div class="tip" id="tip" hidden></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

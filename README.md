@@ -1,8 +1,8 @@
-# Three inks of green
+# How green is my postcode?
 
 A scrolling data story about the balance between trees, bushes and grass in every 4-digit postcode of the Netherlands. The map is printed like a risograph: three translucent inks overprinted on paper.
 
-Live: https://mathijsvdh.github.io/three-inks-of-green/
+Live: https://mathijsvdh.github.io/how-green-is-my-postcode/
 
 Stack: Vite + vanilla JS, D3 (projection, scales, zoom) and the Canvas 2D API. No map library.
 

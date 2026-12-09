@@ -15,7 +15,14 @@ import { packet } from './packet.js';
   // -------------------------------------------------------------------------
   // Story: sticky map driven by scroll steps
   // -------------------------------------------------------------------------
-  const story = new MapView(document.getElementById('storyMap'), { onHover: (p, e) => tipFor(p, e), insetLeft: (w) => (w > 900 ? Math.min(560, w * 0.4) : 0), insetBottom: (w, h) => (w > 900 ? 0 : h * 0.5) });
+  // On phones the cards sit at the bottom of the screen, so the map fits itself into the room above the
+  // current card. Cards differ a lot in height, so that room is measured per step.
+  let cardRoom = 0;
+  const story = new MapView(document.getElementById('storyMap'), {
+    onHover: (p, e) => tipFor(p, e),
+    insetLeft: (w) => (w > 900 ? Math.min(560, w * 0.4) : 0),
+    insetBottom: (w, h) => (w > 900 ? 0 : Math.min(h * 0.72, cardRoom || h * 0.5)),
+  });
   const note = document.getElementById('storyNote');
   const STEPS = {
     hero: { mode: 'inks', scale: 'shared', inks: ALL_INKS, focus: null, bounds: null, note: 'Same scale for all three inks · 0 to 70% of surface' },
@@ -30,6 +37,8 @@ import { packet } from './packet.js';
     current = name;
     const s = STEPS[name];
     note.textContent = s.note;
+    const card = document.querySelector(`.step[data-step="${name}"] .card`);
+    if (card) cardRoom = card.offsetHeight + innerHeight * 0.04 + 16; // card, its bottom margin and shadow
     story.transitionTo({ mode: s.mode, scale: s.scale, inks: s.inks, focus: s.focus }, { bounds: s.bounds, duration: 1400 });
   }
   const steps = [...document.querySelectorAll('.step')];

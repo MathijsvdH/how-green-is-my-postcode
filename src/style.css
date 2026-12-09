@@ -151,4 +151,11 @@ select { font: 500 15px Archivo, sans-serif; min-height: 38px; padding: 0 8px; b
   .hero .card { background: rgba(242, 237, 225, .95); border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); padding: 20px; }
   .step.active .card { opacity: 1; }
   .map.big { height: 62vh; }
+  /* keep the cards short so the map above them stays visible */
+  .venn { gap: 14px; }
+  .venn svg { width: 110px; }
+  .citybars { gap: 2px; font-size: 12px; }
+  .cb .bars { height: 9px; }
+  .cb:nth-child(n+6):nth-last-child(n+5) { display: none; } /* the country, the 4 greenest and the 4 least green */
+  .cb:nth-last-child(4) { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--rule); }
 }

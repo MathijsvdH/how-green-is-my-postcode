@@ -17,11 +17,12 @@ import { packet } from './packet.js';
   // -------------------------------------------------------------------------
   // On phones the cards sit at the bottom of the screen, so the map fits itself into the room above the
   // current card. Cards differ a lot in height, so that room is measured per step.
-  let cardRoom = 0;
+  let cardRoom = 0, sizeRoom = 0;
   const story = new MapView(document.getElementById('storyMap'), {
     onHover: (p, e) => tipFor(p, e),
     insetLeft: (w) => (w > 900 ? Math.min(560, w * 0.4) : 0),
     insetBottom: (w, h) => (w > 900 ? 0 : Math.min(h * 0.72, cardRoom || h * 0.5)),
+    sizeInsetBottom: (w, h) => (w > 900 ? 0 : Math.min(h * 0.72, sizeRoom || cardRoom || h * 0.5)),
   });
   const note = document.getElementById('storyNote');
   const STEPS = {
@@ -31,14 +32,20 @@ import { packet } from './packet.js';
     cities: { mode: 'inks', scale: 'shared', inks: ALL_INKS, focus: cityIdx(bigNames), bounds: boundsOf(randstad), note: 'The 20 biggest cities at full strength · rest faded' },
     plant: { mode: 'plant', scale: 'shared', inks: ALL_INKS, focus: new Set(ehv.map((p) => p.idx)), bounds: boundsOf(ehv), note: 'Eindhoven, planted: one mark per grid point, chosen by share' },
   };
+  const roomUnder = (name) => { // the card's height, its bottom margin and its shadow
+    const card = document.querySelector(`.step[data-step="${name}"] .card`);
+    return card ? card.offsetHeight + innerHeight * 0.04 + 16 : 0;
+  };
   let current = null;
   function goStep(name) {
     if (name === current) return;
     current = name;
     const s = STEPS[name];
     note.textContent = s.note;
-    const card = document.querySelector(`.step[data-step="${name}"] .card`);
-    if (card) cardRoom = card.offsetHeight + innerHeight * 0.04 + 16; // card, its bottom margin and shadow
+    cardRoom = roomUnder(name);
+    // The inks and pink steps show the country at one size: the size that fits above the shorter card.
+    // Above the taller one the country starts near the top and its tip may sit behind the card.
+    sizeRoom = name === 'inks' || name === 'bushes' ? Math.min(roomUnder('inks'), roomUnder('bushes')) : cardRoom;
     story.transitionTo({ mode: s.mode, scale: s.scale, inks: s.inks, focus: s.focus }, { bounds: s.bounds, duration: 1400 });
   }
   const steps = [...document.querySelectorAll('.step')];
@@ -48,7 +55,11 @@ import { packet } from './packet.js';
       steps.forEach((s) => s.classList.toggle('active', s === e.target));
       goStep(e.target.dataset.step);
     }
-  }, { rootMargin: '-45% 0px -45% 0px' });
+  }, {
+    // A step starts when it reaches the middle of the screen. On phones the cards sit at the bottom and
+    // the map moves into the space above them, so wait until the previous card has mostly scrolled away.
+    rootMargin: matchMedia('(max-width: 900px)').matches ? '-25% 0px -74% 0px' : '-45% 0px -45% 0px',
+  });
   steps.forEach((s) => io.observe(s));
   steps[0].classList.add('active');
   goStep('hero');

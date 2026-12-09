@@ -136,9 +136,10 @@ export function boundsOf(pcs) {
 }
 
 export class MapView {
-  constructor(el, { interactive = false, mode = 'inks', onHover = null, onClick = null, insetLeft = () => 0, insetBottom = () => 0 } = {}) {
+  constructor(el, { interactive = false, mode = 'inks', onHover = null, onClick = null, insetLeft = () => 0, insetBottom = () => 0, sizeInsetBottom = null } = {}) {
     this.insetLeft = insetLeft;
     this.insetBottom = insetBottom;
+    this.sizeInsetBottom = sizeInsetBottom || insetBottom; // the room used to size the map, if it differs
     this.el = el;
     this.opts = { mode, scale: 'shared', inks: { t: true, b: true, g: true }, focus: null };
     // Everything the picture depends on, as numbers that can be animated.
@@ -352,8 +353,12 @@ export class MapView {
     const L = this.insetLeft(this.W); // room kept free for text cards on the left
     const w = this.W - L;
     const h = this.H - this.insetBottom(this.W, this.H); // room kept free for cards at the bottom (phones)
-    const k = Math.min(w / (x1 - x0), h / (y1 - y0)) * (1 - pad * 2);
-    return d3.zoomIdentity.translate(L + w / 2 - (k * (x0 + x1)) / 2, h / 2 - (k * (y0 + y1)) / 2).scale(k);
+    const hs = this.H - this.sizeInsetBottom(this.W, this.H);
+    const k = Math.min(w / (x1 - x0), hs / (y1 - y0)) * (1 - pad * 2);
+    // centred in the room above the card; if it doesn't fit there, it starts just below the top edge
+    const mh = k * (y1 - y0), top = this.H * 0.02;
+    const ty = mh + 2 * top <= h ? h / 2 - (k * (y0 + y1)) / 2 : top - k * y0;
+    return d3.zoomIdentity.translate(L + w / 2 - (k * (x0 + x1)) / 2, ty).scale(k);
   }
 
   applyT(t) {

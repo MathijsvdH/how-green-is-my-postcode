@@ -146,7 +146,7 @@ select { font: 500 15px Archivo, sans-serif; min-height: 38px; padding: 0 8px; b
   .steps { padding: 0 14px 6vh; }
   /* The same stretch of bare map before every card, however tall the card is, so the map has room
      to move to the next step before its text arrives. The first card sits at the bottom of the first screen. */
-  .step { min-height: 0; padding-top: 65svh; align-items: flex-end; padding-bottom: 4vh; }
+  .step { min-height: 0; padding-top: 55svh; align-items: flex-end; padding-bottom: 4vh; }
   .step.hero { min-height: 100svh; padding-top: 0; }
   .card { font-size: 15px; padding: 18px 18px 10px; }
   .card h2 { font-size: 24px; }
@@ -157,6 +157,7 @@ select { font: 500 15px Archivo, sans-serif; min-height: 38px; padding: 0 8px; b
   /* keep the cards short so the map above them stays visible */
   .venn { gap: 14px; }
   .venn svg { width: 110px; }
+  .card .small { display: none; } /* small print, so the map above the card stays big */
   .citybars { gap: 2px; font-size: 12px; }
   .cb .bars { height: 9px; }
   .cb:nth-child(n+6):nth-last-child(n+5) { display: none; } /* the country, the 4 greenest and the 4 least green */

@@ -143,8 +143,11 @@ select { font: 500 15px Archivo, sans-serif; min-height: 38px; padding: 0 8px; b
 @media (max-width: 900px) {
   .sticky { height: 100svh; }
   .scale-note { display: none; }
-  .steps { padding: 0 14px 30vh; }
-  .step { min-height: 100svh; align-items: flex-end; padding-bottom: 4vh; }
+  .steps { padding: 0 14px 6vh; }
+  /* The same stretch of bare map before every card, however tall the card is, so the map has room
+     to move to the next step before its text arrives. The first card sits at the bottom of the first screen. */
+  .step { min-height: 0; padding-top: 65svh; align-items: flex-end; padding-bottom: 4vh; }
+  .step.hero { min-height: 100svh; padding-top: 0; }
   .card { font-size: 15px; padding: 18px 18px 10px; }
   .card h2 { font-size: 24px; }
   .card, .hero .card { width: 100%; opacity: 1; }
